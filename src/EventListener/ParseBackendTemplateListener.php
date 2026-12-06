@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Magmell\Contao\Inserttags\EventListener;
 
 use Contao\CoreBundle\ServiceAnnotation\Hook;
@@ -26,7 +28,7 @@ class ParseBackendTemplateListener extends BackendTemplate
                 AND strpos($buffer, '<div class="cte_type published">HTML</div>') === false
                 AND strpos($buffer, '<div class="cte_type unpublished">HTML</div>') === false
             ){
-                $buffer = System::getContainer()->get('contao.insert_tag.parser')->replace($buffer);
+                $buffer = $this->replaceInsertTags($buffer);
                 
                 if (!empty($GLOBALS['TL_CSS']) && \is_array($GLOBALS['TL_CSS']))
                 {
@@ -44,5 +46,24 @@ class ParseBackendTemplateListener extends BackendTemplate
             }            
         }
         return $buffer;
+    }
+
+    private function replaceInsertTags(string $buffer): string
+    {
+        $parser = System::getContainer()->get('contao.insert_tag.parser');
+
+        if (!str_contains($buffer, '{{message}}')) {
+            return $parser->replace($buffer);
+        }
+
+        // Stimulus fills this placeholder in the backend message prototypes in the browser.
+        $marker = 'contao-message-placeholder-'.bin2hex(random_bytes(16));
+        $buffer = preg_replace_callback(
+            '~<template\b[^>]*\sdata-contao--message-outlet-target\s*=\s*(["\'])messagePrototype\1(?=[\s>])[^>]*>.*?</template>~is',
+            static fn (array $matches): string => str_replace('{{message}}', $marker, $matches[0]),
+            $buffer
+        ) ?? $buffer;
+
+        return str_replace($marker, '{{message}}', $parser->replace($buffer));
     }
 }
